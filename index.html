@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ガンバチアイベント出演管理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            skyui: {
+              bg: '#f0f9ff',      // 全体背景：淡いアイスブルー
+              surface: '#ffffff', // カード背景
+              soft: '#e0f2fe',    // サブ背景：水色
+              border: '#bae6fd',  // ボーダー
+              accent: '#0284c7',  // メインブルー
+              cyan: '#0ea5e9',    // 明るい水色
+              deep: '#0c4a6e',    // 引き締め用のディープブルー
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap');
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 38%, #f8fafc 100%);
+      color: #0c4a6e;
+    }
+    /* カレンダーアイコンを水色背景で見やすく調整 */
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      cursor: pointer;
+      filter: invert(35%) sepia(93%) saturate(1352%) hue-rotate(176deg) brightness(92%) contrast(95%);
+    }
+  </style>
+</head>
+<body class="min-h-screen text-skyui-deep selection:bg-skyui-cyan selection:text-white">
+  <div id="app"></div>
+
+  <script>
+    const MEMBERS = [
+      'ゆうか', 'ほの', 'ちっち', 'あい', 'ここ', 'さくら',
+      'みく', 'ゆうな', 'みのり', 'ミノリ', 'あり', 'さくらこ',
+      'ひより', 'あみ', 'りん', 'はな', 'ミク', 'くるみ'
+    ];
+
+    const STORAGE_KEY = 'gambacheer_event_manager_v2';
+
+    const DEFAULT_STATE = {
+      events: [
+        {
+          id: 'ev-1',
+          title: 'ホームゲーム 場外ステージパフォーマンス',
+          date: '2026-12-20',
+          time: '12:30 - 13:00',
+          slots: 6,
+          venue: 'パナソニック スタジアム 吹田 場外ステージ',
+          deadline: '2026-12-18',
+          selectedMembers: ['ゆうか', 'ほの', 'ちっち', 'あい', 'ここ', 'さくら'],
+          confirmed: true
+        },
+        {
+          id: 'ev-2',
+          title: '地域交流イベント チア体験クリニック',
+          date: '2026-12-27',
+          time: '10:00 - 12:00',
+          slots: 4,
+          venue: '吹田市内スポーツセンター',
+          deadline: '2026-12-22',
+          selectedMembers: [],
+          confirmed: false
+        },
+        {
+          id: 'ev-3',
+          title: '新春ファン感謝デー オープニング',
+          date: '2027-01-10',
+          time: '14:00 - 14:40',
+          slots: 6,
+          venue: '万博記念公園 特設エリア',
+          deadline: '2027-01-05',
+          selectedMembers: [],
+          confirmed: false
+        }
+      ],
+      responses: {
+        'ev-1': {
+          'ゆうか': { status: '〇', comment: '終日空いています！' },
+          'ほの': { status: '〇', comment: '' },
+          'ちっち': { status: '〇', comment: '午前中から現地入りできます' },
+          'あい': { status: '〇', comment: '' },
+          'ここ': { status: '〇', comment: '' },
+          'さくら': { status: '〇', comment: '' },
+          'みく': { status: '△', comment: '11:30頃到着になりそうです' },
+          'ゆうな': { status: '△', comment: '別件の調整中' },
+          'みのり': { status: '〇', comment: '' },
+          'ミノリ': { status: '△', comment: '午後なら行けそうです' },
+          'あり': { status: '×', comment: '所用あり' },
+          'さくらこ': { status: '〇', comment: '' },
+          'ひより': { status: '△', comment: '移動時間確認中' },
+          'あみ': { status: '〇', comment: '' },
+          'りん': { status: '×', comment: '予定あり' },
+          'はな': { status: '〇', comment: '' },
+          'ミク': { status: '△', comment: '要相談' },
+          'くるみ': { status: '〇', comment: '' }
+        },
+        'ev-2': {
+          'ゆうか': { status: '〇', comment: '' },
+          'ほの': { status: '△', comment: '11:30までなら可能' },
+          'ちっち': { status: '×', comment: '' },
+          'みのり': { status: '〇', comment: 'サポート頑張ります' }
+        },
+        'ev-3': {}
+      },
+      pastAppearances: [
+        {
+          id: 'past-1',
+          title: '吹田フェスタ ステージ出演',
+          date: '2026-10-12',
+          members: ['ゆうか', 'ほの', 'ちっち', 'あい', 'ここ', 'さくら']
+        },
+        {
+          id: 'past-2',
+          title: 'リーグ戦 ハーフタイムパフォーマンス',
+          date: '2026-11-22',
+          members: ['みく', 'ゆうな', 'みのり', 'あり', 'さくらこ', 'ひより']
+        },
+        {
+          id: 'past-3',
+          title: 'ウインターフェスティバル 出演',
+          date: '2026-12-06',
+          members: ['あみ', 'りん', 'はな', 'ミク', 'くるみ', 'ミノリ']
+        }
+      ]
+    };
+
+    let state = loadState();
+    let viewMode = 'member';
+    let selectedMember = null;
+    let memberTab = 'unanswered';
+    let adminTab = 'events';
+    let swapModal = null;
+    let toastMessage = '';
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          events: Array.isArray(parsed.events) ? parsed.events : structuredClone(DEFAULT_STATE.events),
+          responses: parsed.responses && typeof parsed.responses === 'object' ? parsed.responses : structuredClone(DEFAULT_STATE.responses),
+          pastAppearances: Array.isArray(parsed.pastAppearances) ? parsed.pastAppearances : structuredClone(DEFAULT_STATE.pastAppearances)
+        };
+      } catch (e) {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      toastMessage = msg;
+      render();
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toastMessage = '';
+        render();
+      }, 2600);
+    }
+
+    function getAppearanceCounts() {
+      const counts = {};
+      MEMBERS.forEach(m => counts[m] = 0);
+      state.pastAppearances.forEach(item => {
+        (item.members || []).forEach(m => {
+          if (counts[m] !== undefined) counts[m] += 1;
+        });
+      });
+      state.events.forEach(ev => {
+        if (ev.confirmed && Array.isArray(ev.selectedMembers)) {
+          ev.selectedMembers.forEach(m => {
+            if (counts[m] !== undefined) counts[m] += 1;
+          });
+        }
+      });
+      return counts;
+    }
+
+    function getUnansweredEvents(member) {
+      return state.events.filter(ev => {
+        const r = state.responses[ev.id]?.[member];
+        return !r || !r.status;
+      });
+    }
+
+    function getAnsweredEvents(member) {
+      return state.events.filter(ev => {
+        const r = state.responses[ev.id]?.[member];
+        return r && r.status;
+      });
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function runEqualRandomSelection(eventId) {
+      const ev = state.events.find(e => e.id === eventId);
+      if (!ev) return;
+
+      const counts = getAppearanceCounts();
+      const evResponses = state.responses[eventId] || {};
+
+      const okMembers = [];
+      const maybeMembers = [];
+      const otherMembers = [];
+
+      MEMBERS.forEach(m => {
+        const st = evResponses[m]?.status;
+        if (st === '〇') okMembers.push(m);
+        else if (st === '△') maybeMembers.push(m);
+        else if (st !== '×') otherMembers.push(m);
+      });
+
+      const sortByCountThenRandom = (list) => {
+        const shuffled = shuffleArray(list);
+        return shuffled.sort((a, b) => (counts[a] || 0) - (counts[b] || 0));
+      };
+
+      const selected = [];
+      for (const m of sortByCountThenRandom(okMembers)) {
+        if (selected.length < ev.slots) selected.push(m);
+      }
+      for (const m of sortByCountThenRandom(maybeMembers)) {
+        if (selected.length < ev.slots && !selected.includes(m)) selected.push(m);
+      }
+      for (const m of sortByCountThenRandom(otherMembers)) {
+        if (selected.length < ev.slots && !selected.includes(m)) selected.push(m);
+      }
+
+      ev.selectedMembers = selected;
+      ev.confirmed = false;
+      saveState();
+      showToast(`「${ev.title}」から${selected.length}名を選出しました`);
+    }
+
+    function confirmEventSelection(eventId) {
+      const ev = state.events.find(e => e.id === eventId);
+      if (!ev) return;
+      if (!ev.selectedMembers || ev.selectedMembers.length === 0) {
+        showToast('先にメンバーを選出してください');
+        return;
+      }
+      ev.confirmed = true;
+      saveState();
+      showToast(`「${ev.title}」の出演メンバーを確定しました`);
+    }
+
+    function deleteEvent(eventId) {
+      const ev = state.events.find(e => e.id === eventId);
+      if (!ev) return;
+      const ok = window.confirm(`イベント「${ev.title}」を削除しますか？\nこの操作は元に戻せません。`);
+      if (!ok) return;
+
+      state.events = state.events.filter(e => e.id !== eventId);
+      delete state.responses[eventId];
+      if (swapModal && swapModal.eventId === eventId) swapModal = null;
+      saveState();
+      showToast(`「${ev.title}」を削除しました`);
+    }
+
+    function submitResponse(eventId, member) {
+      const statusEl = document.querySelector(`input[name="status-${eventId}-${member}"]:checked`);
+      const commentEl = document.getElementById(`comment-${eventId}-${member}`);
+      if (!statusEl) {
+        showToast('〇・△・×のいずれかを選択してください');
+        return;
+      }
+      if (!state.responses[eventId]) state.responses[eventId] = {};
+      state.responses[eventId][member] = {
+        status: statusEl.value,
+        comment: commentEl ? commentEl.value.trim() : ''
+      };
+      saveState();
+      showToast(`${member}さんの回答を登録しました`);
+    }
+
+    function createEventFromForm(e) {
+      e.preventDefault();
+      const title = document.getElementById('new-title').value.trim();
+      const date = document.getElementById('new-date').value;
+      const time = document.getElementById('new-time').value.trim();
+      const slots = parseInt(document.getElementById('new-slots').value, 10) || 6;
+      const venue = document.getElementById('new-venue').value.trim();
+      const deadline = document.getElementById('new-deadline').value;
+
+      if (!title || !date || !time || !venue || !deadline) {
+        showToast('すべての項目を入力してください');
+        return;
+      }
+
+      const newEv = {
+        id: 'ev-' + Date.now(),
+        title,
+        date,
+        time,
+        slots,
+        venue,
+        deadline,
+        selectedMembers: [],
+        confirmed: false
+      };
+
+      state.events.unshift(newEv);
+      state.responses[newEv.id] = {};
+      saveState();
+      adminTab = 'events';
+      showToast(`新規イベント「${title}」を追加しました`);
+    }
+
+    function openDatePicker(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (typeof el.showPicker === 'function') {
+        try {
+          el.showPicker();
+        } catch (err) {
+          el.focus();
+        }
+      } else {
+        el.focus();
+      }
+    }
+
+    function replaceSelectedMember(eventId, slotIndex, newMember) {
+      const ev = state.events.find(e => e.id === eventId);
+      if (!ev) return;
+      if (!Array.isArray(ev.selectedMembers)) ev.selectedMembers = [];
+
+      const existingIdx = ev.selectedMembers.indexOf(newMember);
+      if (existingIdx !== -1 && existingIdx !== slotIndex) {
+        const temp = ev.selectedMembers[slotIndex];
+        ev.selectedMembers[slotIndex] = newMember;
+        if (temp) ev.selectedMembers[existingIdx] = temp;
+      } else {
+        ev.selectedMembers[slotIndex] = newMember;
+      }
+      ev.confirmed = false;
+      swapModal = null;
+      saveState();
+      showToast(`出演メンバーを「${newMember}」に変更しました`);
+    }
+
+    function resetDemoData() {
+      const ok = window.confirm('すべての回答・イベントデータを初期状態に戻しますか？');
+      if (!ok) return;
+      state = structuredClone(DEFAULT_STATE);
+      selectedMember = null;
+      swapModal = null;
+      saveState();
+      showToast('初期データに戻しました');
+    }
+
+    function renderHeader() {
+      return `
+        <header class="sticky top-0 z-30 border-b border-skyui-border bg-white/85 backdrop-blur-md">
+          <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+            <div class="flex items-center gap-3">
+              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-sky-600 text-white shadow-md shadow-sky-200">
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" />
+                </svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] font-bold tracking-widest text-sky-600 uppercase">EVENT MANAGEMENT</span>
+                  <span class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700">18 MEMBERS</span>
+                </div>
+                <h1 class="text-lg font-black tracking-tight text-sky-950 sm:text-xl">ガンバチアイベント出演管理</h1>
+              </div>
+            </div>
+
+            <nav class="flex items-center rounded-xl border border-skyui-border bg-sky-50 p-1">
+              <button
+                onclick="viewMode='member'; render();"
+                class="rounded-lg px-3.5 py-1.5 text-xs font-bold transition sm:text-sm ${
+                  viewMode === 'member'
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'text-sky-700 hover:bg-sky-100'
+                }"
+              >
+                メンバー回答
+              </button>
+              <button
+                onclick="viewMode='admin'; render();"
+                class="rounded-lg px-3.5 py-1.5 text-xs font-bold transition sm:text-sm ${
+                  viewMode === 'admin'
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'text-sky-700 hover:bg-sky-100'
+                }"
+              >
+                イベント係・管理画面
+              </button>
+            </nav>
+          </div>
+        </header>
+      `;
+    }
+
+    function renderMemberView() {
+      const counts = getAppearanceCounts();
+
+      if (!selectedMember) {
+        return `
+          <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+            <div class="mb-6 border-l-4 border-sky-500 pl-4">
+              <p class="text-xs font-bold tracking-widest text-sky-600 uppercase">STEP 01 // MEMBER SELECT</p>
+              <h2 class="mt-1 text-2xl font-black text-sky-950">回答するメンバーを選択</h2>
+              <p class="mt-1 text-sm text-sky-700">自分の名前ボタンをタップして、未回答のイベントを確認・回答してください。</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+              ${MEMBERS.map(name => {
+                const unansCount = getUnansweredEvents(name).length;
+                return `
+                  <button
+                    onclick="selectedMember='${name}'; render();"
+                    class="group relative flex flex-col items-start justify-between rounded-xl border border-sky-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-50 hover:shadow-md"
+                  >
+                    <div class="flex w-full items-center justify-between gap-1">
+                      <span class="text-base font-bold text-sky-950 group-hover:text-sky-600">${name}</span>
+                      ${
+                        unansCount > 0
+                          ? `<span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600">未${unansCount}</span>`
+                          : `<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">済</span>`
+                      }
+                    </div>
+                    <span class="mt-3 text-[11px] text-sky-600">出演実績: <strong class="text-sky-900">${counts[name] || 0}</strong>回</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+      }
+
+      const unanswered = getUnansweredEvents(selectedMember);
+      const answered = getAnsweredEvents(selectedMember);
+      const targetList = memberTab === 'unanswered' ? unanswered : answered;
+
+      return `
+        <section class="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+          <div class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sky-200 bg-white p-4 shadow-sm sm:p-5">
+            <div class="flex items-center gap-4">
+              <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-sky-100 text-base font-black text-sky-700">
+                ${selectedMember.slice(0, 2)}
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-xl font-black text-sky-950">${selectedMember}</h2>
+                  <span class="rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-xs text-sky-700">
+                    過去出演: <strong>${counts[selectedMember] || 0}</strong>回
+                  </span>
+                  ${
+                    unanswered.length > 0
+                      ? `<span class="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-600">未回答 ${unanswered.length}件</span>`
+                      : `<span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">すべて回答済み</span>`
+                  }
+                </div>
+                <p class="mt-1 text-xs text-sky-600">イベントごとに〇・△・×とコメントを入力して登録してください。</p>
+              </div>
+            </div>
+
+            <button
+              onclick="selectedMember=null; render();"
+              class="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-700 transition hover:bg-sky-100"
+            >
+              メンバーを変更
+            </button>
+          </div>
+
+          <div class="mb-5 flex gap-2 border-b border-sky-200 pb-3">
+            <button
+              onclick="memberTab='unanswered'; render();"
+              class="rounded-lg px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                memberTab === 'unanswered'
+                  ? 'bg-sky-500 text-white shadow-sm'
+                  : 'bg-white border border-sky-200 text-sky-700 hover:bg-sky-50'
+              }"
+            >
+              未回答イベント (${unanswered.length})
+            </button>
+            <button
+              onclick="memberTab='answered'; render();"
+              class="rounded-lg px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                memberTab === 'answered'
+                  ? 'bg-sky-500 text-white shadow-sm'
+                  : 'bg-white border border-sky-200 text-sky-700 hover:bg-sky-50'
+              }"
+            >
+              回答済み (${answered.length})
+            </button>
+          </div>
+
+          ${
+            targetList.length === 0
+              ? `
+                <div class="rounded-2xl border border-sky-200 bg-white p-10 text-center shadow-sm">
+                  <p class="text-sm font-bold text-sky-700">
+                    ${memberTab === 'unanswered' ? '未回答のイベントはありません。' : 'まだ回答済みのイベントはありません。'}
+                  </p>
+                </div>
+              `
+              : `
+                <div class="space-y-4">
+                  ${targetList.map(ev => {
+                    const existing = state.responses[ev.id]?.[selectedMember] || { status: '', comment: '' };
+                    return `
+                      <div class="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm">
+                        <div class="flex flex-wrap items-start justify-between gap-2 border-b border-sky-100 pb-3">
+                          <div>
+                            <h3 class="text-base font-bold text-sky-950 sm:text-lg">${ev.title}</h3>
+                            <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-sky-700">
+                              <span>日程: <strong>${ev.date}</strong></span>
+                              <span>時間: <strong>${ev.time}</strong></span>
+                              <span>場所: <strong>${ev.venue}</strong></span>
+                              <span>募集枠: <strong>${ev.slots}名</strong></span>
+                            </div>
+                          </div>
+                          <span class="rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-700">
+                            回答期限: ${ev.deadline}
+                          </span>
+                        </div>
+
+                        <div class="mt-4">
+                          <p class="mb-2 text-xs font-bold tracking-wider text-sky-600 uppercase">出演可否</p>
+                          <div class="grid grid-cols-3 gap-2.5 sm:max-w-md">
+                            ${['〇', '△', '×'].map(st => {
+                              const checked = existing.status === st;
+                              const labelText = st === '〇' ? '〇 出演OK' : st === '△' ? '△ 調整可' : '× 不可';
+                              return `
+                                <label class="cursor-pointer">
+                                  <input
+                                    type="radio"
+                                    name="status-${ev.id}-${selectedMember}"
+                                    value="${st}"
+                                    ${checked ? 'checked' : ''}
+                                    class="peer sr-only"
+                                  />
+                                  <div class="flex items-center justify-center rounded-xl border border-sky-200 bg-sky-50 py-2.5 text-xs font-bold text-sky-800 transition peer-checked:border-sky-500 peer-checked:bg-sky-500 peer-checked:text-white peer-checked:shadow-sm sm:text-sm">
+                                    ${labelText}
+                                  </div>
+                                </label>
+                              `;
+                            }).join('')}
+                          </div>
+                        </div>
+
+                        <div class="mt-4">
+                          <label for="comment-${ev.id}-${selectedMember}" class="mb-1.5 block text-xs font-bold text-sky-700">
+                            コメント（任意・到着時間や条件など）
+                          </label>
+                          <input
+                            id="comment-${ev.id}-${selectedMember}"
+                            type="text"
+                            value="${(existing.comment || '').replace(/"/g, '&quot;')}"
+                            placeholder="例：13時以降なら参加可能です"
+                            class="w-full rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-sm text-sky-950 placeholder-sky-400 focus:border-sky-500 focus:bg-white focus:outline-none"
+                          />
+                        </div>
+
+                        <div class="mt-4 flex justify-end">
+                          <button
+                            onclick="submitResponse('${ev.id}', '${selectedMember}')"
+                            class="rounded-xl bg-sky-500 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-sky-600 sm:text-sm"
+                          >
+                            回答を保存する
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `
+          }
+        </section>
+      `;
+    }
+
+    function renderSwapModal() {
+      if (!swapModal) return '';
+      const ev = state.events.find(e => e.id === swapModal.eventId);
+      if (!ev) return '';
+
+      const counts = getAppearanceCounts();
+      const evResponses = state.responses[ev.id] || {};
+      const currentAssigned = ev.selectedMembers || [];
+      const targetCurrent = currentAssigned[swapModal.slotIndex] || '未設定';
+
+      const candidates = [...MEMBERS].sort((a, b) => {
+        const aMaybe = evResponses[a]?.status === '△' ? 0 : 1;
+        const bMaybe = evResponses[b]?.status === '△' ? 0 : 1;
+        if (aMaybe !== bMaybe) return aMaybe - bMaybe;
+        return (counts[a] || 0) - (counts[b] || 0);
+      });
+
+      return `
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-sky-950/40 p-4 backdrop-blur-xs">
+          <div class="max-h-[88vh] w-full max-w-2xl overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-sky-100 bg-sky-50 px-5 py-4">
+              <div>
+                <p class="text-[11px] font-bold tracking-widest text-sky-600 uppercase">MEMBER SWAP</p>
+                <h3 class="text-base font-bold text-sky-950">
+                  枠 ${swapModal.slotIndex + 1} のメンバー変更（現在: <span class="text-sky-600">${targetCurrent}</span>）
+                </h3>
+              </div>
+              <button
+                onclick="swapModal=null; render();"
+                class="rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-50"
+              >
+                閉じる
+              </button>
+            </div>
+
+            <div class="border-b border-sky-100 bg-sky-50/50 px-5 py-2.5 text-xs text-sky-700">
+              ヒント: <span class="font-bold text-amber-600">「△回答 × 出演少」</span> を最優先で並べています。全体の出演回数バランスを整える際の参考にしてください。
+            </div>
+
+            <div class="max-h-[60vh] overflow-y-auto p-5">
+              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                ${candidates.map(m => {
+                  const r = evResponses[m];
+                  const st = r?.status || '未回答';
+                  const appCount = counts[m] || 0;
+                  const isAlreadySelected = currentAssigned.includes(m) && currentAssigned[swapModal.slotIndex] !== m;
+                  const isRecommended = st === '△' && appCount <= 1;
+
+                  return `
+                    <button
+                      onclick="replaceSelectedMember('${ev.id}', ${swapModal.slotIndex}, '${m}')"
+                      class="flex items-center justify-between rounded-xl border p-3 text-left transition ${
+                        isRecommended
+                          ? 'border-amber-300 bg-amber-50 hover:border-amber-400'
+                          : 'border-sky-200 bg-sky-50/40 hover:border-sky-400 hover:bg-sky-50'
+                      }"
+                    >
+                      <div>
+                        <div class="flex items-center gap-2">
+                          <span class="text-sm font-bold text-sky-950">${m}</span>
+                          <span class="rounded bg-white border border-sky-200 px-1.5 py-0.5 text-[11px] font-bold ${
+                            st === '〇' ? 'text-emerald-600' : st === '△' ? 'text-amber-600' : st === '×' ? 'text-rose-600' : 'text-slate-400'
+                          }">${st}</span>
+                          ${isRecommended ? `<span class="rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">おすすめ候補</span>` : ''}
+                        </div>
+                        <p class="mt-1 text-[11px] text-sky-700">
+                          過去出演: <strong class="text-sky-950">${appCount}回</strong>
+                          ${r?.comment ? ` / 「${r.comment}」` : ''}
+                          ${isAlreadySelected ? ' / 他の枠に選出中' : ''}
+                        </p>
+                      </div>
+                      <span class="text-xs font-bold text-sky-600">選択</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminView() {
+      const counts = getAppearanceCounts();
+
+      return `
+        <section class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+          <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="border-l-4 border-sky-500 pl-4">
+              <p class="text-xs font-bold tracking-widest text-sky-600 uppercase">ADMIN CONSOLE</p>
+              <h2 class="mt-1 text-2xl font-black text-sky-950">イベント管理・メンバー選出</h2>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button
+                onclick="adminTab='events'; render();"
+                class="rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                  adminTab === 'events'
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'border border-sky-200 bg-white text-sky-700 hover:bg-sky-50'
+                }"
+              >
+                イベント・抽選 (${state.events.length})
+              </button>
+              <button
+                onclick="adminTab='create'; render();"
+                class="rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                  adminTab === 'create'
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'border border-sky-200 bg-white text-sky-700 hover:bg-sky-50'
+                }"
+              >
+                ＋ 新規イベント登録
+              </button>
+              <button
+                onclick="adminTab='history'; render();"
+                class="rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                  adminTab === 'history'
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'border border-sky-200 bg-white text-sky-700 hover:bg-sky-50'
+                }"
+              >
+                過去の出演一覧・統計
+              </button>
+            </div>
+          </div>
+
+          ${
+            adminTab === 'create'
+              ? `
+                <form onsubmit="createEventFromForm(event)" class="max-w-2xl rounded-2xl border border-sky-200 bg-white p-6 shadow-sm space-y-4">
+                  <h3 class="text-lg font-bold text-sky-950">新規イベントを登録</h3>
+                  <div>
+                    <label class="mb-1 block text-xs font-bold text-sky-700">イベント名</label>
+                    <input id="new-title" type="text" required placeholder="例：ホームゲーム 場外ステージ" class="w-full rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-sm text-sky-950 focus:border-sky-500 focus:bg-white focus:outline-none" />
+                  </div>
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label class="mb-1 block text-xs font-bold text-sky-700">日付（カレンダーから選択）</label>
+                      <div class="relative flex items-center">
+                        <input id="new-date" type="date" required onclick="openDatePicker('new-date')" class="w-full cursor-pointer rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-sm text-sky-950 focus:border-sky-500 focus:bg-white focus:outline-none" />
+                      </div>
+                    </div>
+                    <div>
+                      <label class="mb-1 block text-xs font-bold text-sky-700">時間</label>
+                      <input id="new-time" type="text" required placeholder="例：13:00 - 13:30" class="w-full rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-sm text-sky-950 focus:border-sky-500 focus:bg-white focus:outline-none" />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label class="mb-1 block text-xs font-bold text-sky-700">依頼人数（選出枠）</label>
+                      <input id="new-slots" type="number" min="1" max="18" value="6" required class="w-full rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-sm text-sky-950 focus:border-sky-500 focus:bg-white focus:outline-none" />
+                    </div>
+                    <div>
+                      <label class="mb-1 block text-xs font-bold text-sky-700">回答期限（カレンダーから選択）</label>
+                      <input id="new-deadline" type="date" required onclick="openDatePicker('new-deadline')" class="w-full cursor-pointer rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-sm text-sky-950 focus:border-sky-500 focus:bg-white focus:outline-none" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="mb-1 block text-xs font-bold text-sky-700">場所</label>
+                    <input id="new-venue" type="text" required placeholder="例：パナソニック スタジアム 吹田" class="w-full rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-sm text-sky-950 focus:border-sky-500 focus:bg-white focus:outline-none" />
+                  </div>
+                  <div class="pt-2">
+                    <button type="submit" class="rounded-xl bg-sky-500 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-sky-600">
+                      イベントを登録する
+                    </button>
+                  </div>
+                </form>
+              `
+              : adminTab === 'history'
+              ? `
+                <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <div class="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm">
+                    <h3 class="mb-4 text-base font-bold text-sky-950">メンバー別 累計出演回数（全18名）</h3>
+                    <div class="space-y-2.5">
+                      ${[...MEMBERS]
+                        .sort((a, b) => (counts[b] || 0) - (counts[a] || 0))
+                        .map(m => {
+                          const c = counts[m] || 0;
+                          const pct = Math.min(100, c * 20);
+                          return `
+                            <div>
+                              <div class="mb-1 flex justify-between text-xs">
+                                <span class="font-bold text-sky-900">${m}</span>
+                                <span class="font-bold text-sky-600">${c}回</span>
+                              </div>
+                              <div class="h-2.5 w-full overflow-hidden rounded-full bg-sky-100">
+                                <div class="h-full rounded-full bg-gradient-to-r from-sky-400 to-sky-600" style="width:${pct}%"></div>
+                              </div>
+                            </div>
+                          `;
+                        }).join('')}
+                    </div>
+                  </div>
+
+                  <div class="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm">
+                    <h3 class="mb-4 text-base font-bold text-sky-950">過去の出演一覧</h3>
+                    <div class="space-y-3">
+                      ${state.pastAppearances.map(item => `
+                        <div class="rounded-xl border border-sky-100 bg-sky-50/70 p-4">
+                          <div class="flex items-center justify-between gap-2">
+                            <p class="text-sm font-bold text-sky-950">${item.title}</p>
+                            <span class="text-xs text-sky-600">${item.date}</span>
+                          </div>
+                          <div class="mt-2.5 flex flex-wrap gap-1.5">
+                            ${(item.members || []).map(mem => `
+                              <span class="rounded-md border border-sky-200 bg-white px-2 py-0.5 text-xs text-sky-800">${mem}</span>
+                            `).join('')}
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                </div>
+              `
+              : `
+                <div class="space-y-6">
+                  ${
+                    state.events.length === 0
+                      ? `<div class="rounded-2xl border border-sky-200 bg-white p-10 text-center text-sm text-sky-600 shadow-sm">登録されているイベントはありません。「＋ 新規イベント登録」から追加してください。</div>`
+                      : state.events.map(ev => {
+                          const evRes = state.responses[ev.id] || {};
+                          const okList = MEMBERS.filter(m => evRes[m]?.status === '〇');
+                          const maybeList = MEMBERS.filter(m => evRes[m]?.status === '△');
+                          const ngList = MEMBERS.filter(m => evRes[m]?.status === '×');
+                          const assigned = ev.selectedMembers || [];
+
+                          return `
+                            <article class="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm">
+                              <div class="flex flex-wrap items-start justify-between gap-4 border-b border-sky-100 pb-4">
+                                <div>
+                                  <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-lg font-bold text-sky-950">${ev.title}</h3>
+                                    ${
+                                      ev.confirmed
+                                        ? `<span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">確定済み</span>`
+                                        : `<span class="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-sky-700">調整中</span>`
+                                    }
+                                  </div>
+                                  <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-sky-700">
+                                    <span>日程: <strong>${ev.date}</strong></span>
+                                    <span>時間: <strong>${ev.time}</strong></span>
+                                    <span>場所: <strong>${ev.venue}</strong></span>
+                                    <span>依頼人数: <strong class="text-sky-600">${ev.slots}名</strong></span>
+                                    <span>回答期限: <strong>${ev.deadline}</strong></span>
+                                  </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2">
+                                  <button
+                                    onclick="runEqualRandomSelection('${ev.id}')"
+                                    class="rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-sky-600"
+                                  >
+                                    均等ランダム選出（${ev.slots}名）
+                                  </button>
+                                  <button
+                                    onclick="confirmEventSelection('${ev.id}')"
+                                    class="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+                                  >
+                                    メンバー確定
+                                  </button>
+                                  <button
+                                    onclick="deleteEvent('${ev.id}')"
+                                    class="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-600 transition hover:bg-rose-100"
+                                    title="イベントを削除"
+                                  >
+                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                    削除
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div class="mt-4">
+                                <p class="mb-2 text-xs font-bold tracking-wider text-sky-600 uppercase">
+                                  選出メンバー（${assigned.length} / ${ev.slots}名）— クリックで手動変更
+                                </p>
+                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+                                  ${Array.from({ length: ev.slots }).map((_, idx) => {
+                                    const mem = assigned[idx];
+                                    return `
+                                      <button
+                                        onclick="swapModal={ eventId: '${ev.id}', slotIndex: ${idx} }; render();"
+                                        class="flex flex-col items-start rounded-xl border border-sky-200 bg-sky-50/60 p-2.5 text-left transition hover:border-sky-400 hover:bg-sky-100/70"
+                                      >
+                                        <span class="text-[10px] font-bold text-sky-600">枠 ${idx + 1}</span>
+                                        <span class="mt-0.5 text-sm font-bold ${mem ? 'text-sky-950' : 'text-sky-300'}">
+                                          ${mem || '未選出'}
+                                        </span>
+                                        <span class="mt-1 text-[10px] font-bold text-sky-600">入れ替え →</span>
+                                      </button>
+                                    `;
+                                  }).join('')}
+                                </div>
+                              </div>
+
+                              <div class="mt-5 grid grid-cols-1 gap-3 border-t border-sky-100 pt-4 md:grid-cols-3">
+                                <div class="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                                  <p class="text-xs font-bold text-emerald-700">〇 出演OK（${okList.length}名）</p>
+                                  <div class="mt-2 space-y-1.5">
+                                    ${okList.length ? okList.map(m => `
+                                      <div class="text-xs text-sky-900">
+                                        <span class="font-bold">${m}</span>
+                                        <span class="text-sky-600">（${counts[m] || 0}回）</span>
+                                        ${evRes[m]?.comment ? `<p class="text-[11px] text-sky-700">└ ${evRes[m].comment}</p>` : ''}
+                                      </div>
+                                    `).join('') : `<p class="text-xs text-sky-400">なし</p>`}
+                                  </div>
+                                </div>
+
+                                <div class="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                                  <p class="text-xs font-bold text-amber-700">△ 調整可（${maybeList.length}名）</p>
+                                  <div class="mt-2 space-y-1.5">
+                                    ${maybeList.length ? maybeList.map(m => `
+                                      <div class="text-xs text-sky-900">
+                                        <span class="font-bold">${m}</span>
+                                        <span class="text-sky-600">（${counts[m] || 0}回）</span>
+                                        ${evRes[m]?.comment ? `<p class="text-[11px] text-amber-700">└ ${evRes[m].comment}</p>` : ''}
+                                      </div>
+                                    `).join('') : `<p class="text-xs text-sky-400">なし</p>`}
+                                  </div>
+                                </div>
+
+                                <div class="rounded-xl border border-rose-200 bg-rose-50/50 p-3">
+                                  <p class="text-xs font-bold text-rose-700">× 不可（${ngList.length}名）</p>
+                                  <div class="mt-2 space-y-1.5">
+                                    ${ngList.length ? ngList.map(m => `
+                                      <div class="text-xs text-sky-900">
+                                        <span class="font-bold">${m}</span>
+                                        ${evRes[m]?.comment ? `<p class="text-[11px] text-rose-700">└ ${evRes[m].comment}</p>` : ''}
+                                      </div>
+                                    `).join('') : `<p class="text-xs text-sky-400">なし</p>`}
+                                  </div>
+                                </div>
+                              </div>
+                            </article>
+                          `;
+                        }).join('')
+                  }
+                </div>
+              `
+          }
+        </section>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      root.innerHTML = `
+        ${renderHeader()}
+        <main class="pb-16">
+          ${viewMode === 'member' ? renderMemberView() : renderAdminView()}
+        </main>
+        ${renderSwapModal()}
+        <footer class="border-t border-sky-200 bg-white/80 py-5 text-center text-xs text-sky-600">
+          <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+            <span>ガンバチアイベント出演管理（ブラウザローカル保存）</span>
+            <button onclick="resetDemoData()" class="underline hover:text-sky-900">デモデータを初期化</button>
+          </div>
+        </footer>
+        ${
+          toastMessage
+            ? `<div class="fixed bottom-5 right-5 z-50 rounded-xl bg-sky-600 px-4 py-3 text-xs font-bold text-white shadow-lg">${toastMessage}</div>`
+            : ''
+        }
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>
